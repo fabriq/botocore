@@ -733,6 +733,33 @@ class TestPrepareRequestDict(unittest.TestCase):
             'https://custom.endpoint/foo/bar/mybucket?prefix=foo',
         )
 
+    def test_s3_custom_domain_endpoint_removes_bucket_from_endpoint(self):
+        request_dict = {
+            'auth_path': (
+                '/attachments.usefabriq.test/tickets/ticket-attachment.pdf'
+            ),
+            'url_path': '/tickets/ticket-attachment.pdf',
+        }
+        endpoint_url = (
+            'https://attachments.usefabriq.test/attachments.usefabriq.test'
+        )
+        context = {
+            's3_redirect': {'bucket': 'attachments.usefabriq.test'},
+        }
+
+        self.prepare_base_request_dict(
+            request_dict, endpoint_url=endpoint_url, context=context
+        )
+
+        self.assertEqual(
+            self.base_request_dict['url'],
+            'https://attachments.usefabriq.test/tickets/ticket-attachment.pdf',
+        )
+        self.assertEqual(
+            self.base_request_dict['auth_path'],
+            '/tickets/ticket-attachment.pdf',
+        )
+
     def test_url_path_with_trailing_slash(self):
         self.prepare_base_request_dict(
             {'url_path': '/mybucket'},

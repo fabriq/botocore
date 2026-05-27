@@ -273,12 +273,9 @@ def prepare_request_dict(
         headers['User-Agent'] = user_agent
     host_prefix = r.get('host_prefix')
 
-    # TODO: BETTER HANDLE THE CUSTOM DOMAIN CASE
-    endpoint_url_domain = urlparse(endpoint_url).netloc
-    if endpoint_url_domain in r['url_path']:
-        r['url_path'] = r['url_path'].replace(
-            '/{}'.format(endpoint_url_domain), ''
-        )
+    endpoint_url = _normalize_s3_custom_domain_endpoint(
+        endpoint_url, r, context
+    )
 
     url = _urljoin(endpoint_url, r['url_path'], host_prefix)
     if r['query_string']:
@@ -295,6 +292,55 @@ def prepare_request_dict(
     r['context'] = context
     if context is None:
         r['context'] = {}
+
+
+def _normalize_s3_custom_domain_endpoint(endpoint_url, request_dict, context):
+    bucket = _get_s3_bucket_from_context(context)
+    if bucket is None:
+        return endpoint_url
+
+    endpoint_parts = urlsplit(endpoint_url)
+    if endpoint_parts.hostname != bucket.lower():
+        return endpoint_url
+
+    endpoint_path = endpoint_parts.path
+    normalized_endpoint_path = _remove_bucket_from_path(endpoint_path, bucket)
+    if normalized_endpoint_path == endpoint_path:
+        return endpoint_url
+
+    auth_path = request_dict.get('auth_path')
+    if auth_path is not None:
+        request_dict['auth_path'] = _remove_bucket_from_path(auth_path, bucket)
+
+    return urlunsplit(
+        (
+            endpoint_parts.scheme,
+            endpoint_parts.netloc,
+            normalized_endpoint_path,
+            endpoint_parts.query,
+            endpoint_parts.fragment,
+        )
+    )
+
+
+def _get_s3_bucket_from_context(context):
+    if context is None:
+        return None
+
+    s3_redirect_context = context.get('s3_redirect') or {}
+    bucket = s3_redirect_context.get('bucket')
+    if bucket is None:
+        bucket = (context.get('input_params') or {}).get('Bucket')
+    return bucket
+
+
+def _remove_bucket_from_path(path, bucket):
+    bucket_path = f'/{bucket}'
+    if path == bucket_path:
+        return ''
+    if path.startswith(f'{bucket_path}/'):
+        return path[len(bucket_path) :]
+    return path
 
 
 def create_request_object(request_dict):
